@@ -101,20 +101,9 @@ a:hover { color: var(--hover); }
   transform: scale(1.35); transform-origin: 55% 30%;
   transition: filter .45s;
 }
-.egg.on .egg-f img { filter: brightness(.7) contrast(1.18) saturate(.85); }
-.egg-fx { position: absolute; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen; }
-.lz { position: absolute; width: 0; height: 0; }
-.lz-l { left: 47.5%; top: 34.8%; }
-.lz-r { left: 67.1%; top: 35.8%; }
-.lz i { position: absolute; left: 0; top: 0; display: block; transform: translate(-50%, -50%); }
-.lz .h { width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(closest-side, rgba(255,70,35,.95), rgba(255,45,20,.5) 38%, rgba(255,30,10,0) 100%); }
-.lz .s { width: 170px; height: 3px; background: linear-gradient(90deg, rgba(255,60,30,0), rgba(255,110,70,.85) 42%, #fff 50%, rgba(255,110,70,.85) 58%, rgba(255,60,30,0)); }
-.lz .v { width: 1.5px; height: 28px; background: linear-gradient(180deg, rgba(255,60,30,0), rgba(255,130,90,.55) 40%, rgba(255,255,255,.9) 50%, rgba(255,130,90,.55) 60%, rgba(255,60,30,0)); }
-.lz .c { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(closest-side, #fff 0, #FFF0D8 45%, rgba(255,140,80,0) 100%); }
-@keyframes lzo { 0% { opacity: 0; } 5% { opacity: 1; } 9% { opacity: .5; } 13% { opacity: 1; } 66% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes lzs { 0% { transform: scale(.15); } 7% { transform: scale(1.3); } 15% { transform: scale(1); } 40% { transform: scale(1.1); } 66% { transform: scale(1); } 100% { transform: scale(.5); } }
-.egg.on .egg-fx { animation: lzo 2.3s cubic-bezier(.3, 0, .2, 1) both; }
-.egg.on .lz { animation: lzs 2.3s cubic-bezier(.3, 0, .2, 1) both; }
+/* Snow: click to bury the portrait, hover or drag to push it away */
+.snow { position: absolute; inset: -48px; width: calc(100% + 96px); height: calc(100% + 96px); pointer-events: none; }
+.egg.snowy { cursor: grab; touch-action: none; }
 
 /* Photo strip */
 .strip { display: flex; flex-wrap: wrap; gap: 12px; height: 141px; overflow: hidden; margin: 0 0 52px; }
