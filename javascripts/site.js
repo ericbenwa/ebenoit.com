@@ -8,246 +8,213 @@
 
   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Portrait easter egg: click and snow piles up over the portrait.
-  // Hover (or drag on touch) to push it away. Click when fully buried to shake it all off.
+  // Portrait easter egg: click and snow falls onto the photo from overhead until it's covered.
+  // Hover (or drag on touch) to plow it aside. Click when fully covered to melt it away.
   var egg = document.querySelector('.egg');
   var canvas = egg && egg.querySelector('.snow');
   if (canvas && canvas.getContext) initSnow(egg, canvas);
 
   function initSnow(egg, canvas) {
-    var S = 120;          // portrait size, CSS px
-    var P = 48;           // canvas overhang on each side, so snow can fall in and fly out
-    var CELL = 3;         // one snow grain
-    var N = S / CELL;     // grains per row and column
-    var RADIUS = 15;      // brush size of the cursor
-    var W = S + P * 2;
-    var SHADES = ['#FFFFFF', '#FFFFFF', '#F8F9FB', '#EEF1F5'];
+    var S = 120;                 // portrait size, CSS px; one depth sample per px
+    var COVER = 0.9;             // depth at which snow is opaque
+    var MAX = 3;                 // deepest a drift can get
+    var RADIUS = 13;             // brush size of the cursor
 
     var ctx = canvas.getContext('2d');
-    var grid = new Uint8Array(N * N);       // 0 empty, 1 to 4 a settled grain and its shade
-    var jx = new Float32Array(N * N);
-    var jy = new Float32Array(N * N);
-    var count = 0;
-    var flakes = [];                        // falling, will settle
-    var loose = [];                         // pushed off, fly out and fade
-    var snowing = false;
-    var raf = 0;
-    var last = null;                        // last pointer position, for push direction
+    var depth = new Float32Array(S * S);
+    var grain = new Float32Array(S * S);          // fixed sparkle so the surface has texture
+    for (var g = 0; g < grain.length; g++) grain[g] = (Math.random() - 0.5) * 10;
+
+    var layer = document.createElement('canvas'); // the snow layer, 1 px per sample
+    layer.width = S; layer.height = S;
+    var lctx = layer.getContext('2d');
+    var img = lctx.createImageData(S, S);
+
+    var flake = document.createElement('canvas'); // soft, out-of-focus flake sprite
+    flake.width = flake.height = 32;
+    var fctx = flake.getContext('2d');
+    var grad = fctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,.9)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    fctx.fillStyle = grad;
+    fctx.fillRect(0, 0, 32, 32);
+
+    var flakes = [];
+    var snowing = false, melting = false, started = 0, raf = 0, last = null, any = false;
 
     function size() {
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = W * dpr;
-      canvas.height = W * dpr;
+      canvas.width = S * dpr;
+      canvas.height = S * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     size();
 
-    function idx(x, y) { return y * N + x; }
-    function filled(x, y) { return y >= N || x < 0 || x >= N || grid[idx(x, y)] > 0; }
+    function at(x, y) { return depth[y * S + x]; }
 
-    function settle(x, y) {
-      var i = idx(x, y);
-      if (grid[i]) return;
-      grid[i] = 1 + Math.floor(Math.random() * SHADES.length);
-      jx[i] = (Math.random() - 0.5) * 1.6;
-      jy[i] = (Math.random() - 0.5) * 1.6;
-      count++;
-    }
-
-    function topEmpty(x) {             // lowest empty cell in a column, or -1 if full
-      for (var y = N - 1; y >= 0; y--) if (!grid[idx(x, y)]) return y;
-      return -1;
-    }
-
-    function spawn() {
-      var x;
-      for (var t = 0; t < 6; t++) {    // prefer columns that still have room
-        x = Math.floor(Math.random() * N);
-        if (topEmpty(x) >= 0) break;
+    // Add a soft round splat of snow where a flake lands.
+    function splat(cx, cy, r, amount) {
+      var x0 = Math.max(0, Math.floor(cx - r * 2)), x1 = Math.min(S - 1, Math.ceil(cx + r * 2));
+      var y0 = Math.max(0, Math.floor(cy - r * 2)), y1 = Math.min(S - 1, Math.ceil(cy + r * 2));
+      var k = 1 / (2 * r * r * 0.5);
+      for (var y = y0; y <= y1; y++) for (var x = x0; x <= x1; x++) {
+        var dx = x - cx, dy = y - cy;
+        var i = y * S + x;
+        depth[i] = Math.min(MAX, depth[i] + amount * Math.exp(-(dx * dx + dy * dy) * k));
       }
-      flakes.push({
-        x: P + (x + 0.5) * CELL + (Math.random() - 0.5) * CELL,
-        y: P - 8 - Math.random() * 40,
-        vy: 2.2 + Math.random() * 2,
-        sway: Math.random() * Math.PI * 2,
-        r: 1.1 + Math.random() * 1.2
-      });
     }
 
-    function stepFlake(f) {
-      f.sway += 0.08;
-      var dx = Math.sin(f.sway) * 0.35;
-      var steps = Math.ceil(f.vy / CELL);
-      for (var s = 0; s < steps; s++) {
-        f.y += f.vy / steps;
-        f.x += dx / steps;
-        var gx = Math.max(0, Math.min(N - 1, Math.floor((f.x - P) / CELL)));
-        var gy = Math.floor((f.y - P) / CELL);
-        if (gy < 0) continue;
-        if (gy >= N) gy = N - 1;
-        if (grid[idx(gx, gy)]) {                 // landed inside the pile: drop onto it
-          var top = topEmpty(gx);
-          if (top < 0) {
-            // column full: roll to a neighbor with room, or melt away
-            var nb = gx > 0 && topEmpty(gx - 1) >= 0 ? gx - 1 : (gx < N - 1 && topEmpty(gx + 1) >= 0 ? gx + 1 : -1);
-            if (nb < 0) return false;
-            gx = nb; top = topEmpty(gx);
-          }
-          settle(gx, top);
-          return false;
-        }
-        if (filled(gx, gy + 1)) {                // resting on something: slide down a slope if it can
-          var dir = Math.random() < 0.5 ? -1 : 1;
-          if (gy + 1 < N && !filled(gx + dir, gy + 1)) { f.x += dir * CELL; continue; }
-          if (gy + 1 < N && !filled(gx - dir, gy + 1)) { f.x -= dir * CELL; continue; }
-          settle(gx, gy);
-          return false;
-        }
-      }
+    function covered() {
+      for (var i = 0; i < depth.length; i++) if (depth[i] < COVER) return false;
       return true;
     }
 
-    function push(px, py, vx, vy) {
-      var r2 = RADIUS * RADIUS;
-      var x0 = Math.max(0, Math.floor((px - P - RADIUS) / CELL));
-      var x1 = Math.min(N - 1, Math.floor((px - P + RADIUS) / CELL));
-      var y0 = Math.max(0, Math.floor((py - P - RADIUS) / CELL));
-      var y1 = Math.min(N - 1, Math.floor((py - P + RADIUS) / CELL));
-      var moved = false;
-      for (var y = y0; y <= y1; y++) {
-        for (var x = x0; x <= x1; x++) {
-          var i = idx(x, y);
-          if (!grid[i]) continue;
-          var cx = P + (x + 0.5) * CELL, cy = P + (y + 0.5) * CELL;
-          var dx = cx - px, dy = cy - py, d2 = dx * dx + dy * dy;
-          if (d2 > r2) continue;
-          if (!reduce) {
-            var d = Math.sqrt(d2) || 1, kick = 1.6 + Math.random() * 2.4;
-            loose.push({
-              x: cx, y: cy,
-              vx: dx / d * kick + vx * 0.3 + (Math.random() - 0.5),
-              vy: dy / d * kick + vy * 0.3 - Math.random() * 1.6,
-              r: 1.2 + Math.random() * 1.3,
-              life: 1
-            });
-          }
-          grid[i] = 0;
-          count--;
-          moved = true;
-        }
+    function spawn() {
+      // land where the snow is thinnest of a few random spots, so it covers evenly
+      var bx = 0, by = 0, best = Infinity;
+      for (var t = 0; t < 5; t++) {
+        var x = Math.random() * S, y = Math.random() * S;
+        var d = at(Math.floor(x), Math.floor(y));
+        if (d < best) { best = d; bx = x; by = y; }
       }
-      if (moved) wake();
+      flakes.push({
+        tx: bx, ty: by,
+        z: 1,                                    // 1 = close to the viewer, 0 = on the photo
+        speed: 0.018 + Math.random() * 0.014,
+        sway: Math.random() * Math.PI * 2,
+        size: 1.6 + Math.random() * 1.6
+      });
     }
 
-    function shakeOff() {
-      for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
-        var i = idx(x, y);
-        if (!grid[i]) continue;
-        if (!reduce && Math.random() < 0.6) {
-          loose.push({
-            x: P + (x + 0.5) * CELL, y: P + (y + 0.5) * CELL,
-            vx: (Math.random() - 0.5) * 5, vy: -Math.random() * 3,
-            r: 1.2 + Math.random() * 1.3, life: 1
-          });
-        }
-        grid[i] = 0;
-      }
-      count = 0;
-      wake();
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, W, W);
-
-      // Settled snow, clipped to the rounded portrait frame
-      ctx.save();
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(P, P, S, S, 20); else ctx.rect(P, P, S, S);
-      ctx.clip();
-      if (count) {
-        // soft shadow line under the snow's surface
-        ctx.fillStyle = 'rgba(60,70,90,.18)';
-        ctx.beginPath();
-        for (var x = 0; x < N; x++) {
-          var t = topEmpty(x) + 1;
-          if (t < N && grid[idx(x, t)]) ctx.rect(P + x * CELL - 0.5, P + t * CELL + 1.5, CELL + 1, 3);
-        }
-        ctx.fill();
-        for (var s = 1; s <= SHADES.length; s++) {
-          ctx.fillStyle = SHADES[s - 1];
-          ctx.beginPath();
-          for (var i = 0; i < grid.length; i++) {
-            if (grid[i] !== s) continue;
-            var cx = P + (i % N + 0.5) * CELL + jx[i], cy = P + (Math.floor(i / N) + 0.5) * CELL + jy[i];
-            ctx.moveTo(cx + CELL * 0.95, cy);
-            ctx.arc(cx, cy, CELL * 0.95, 0, Math.PI * 2);
-          }
-          ctx.fill();
+    function render() {
+      // Snow layer: opacity from depth, light from the upper left via the surface slope.
+      var data = img.data;
+      for (var y = 0; y < S; y++) {
+        for (var x = 0; x < S; x++) {
+          var i = y * S + x, d = depth[i], o = i * 4;
+          if (d < 0.02) { data[o + 3] = 0; continue; }
+          var sx = at(x > 0 ? x - 1 : x, y) - at(x < S - 1 ? x + 1 : x, y);
+          var sy = at(x, y > 0 ? y - 1 : y) - at(x, y < S - 1 ? y + 1 : y);
+          var lit = 236 + (sx + sy) * 26 + grain[i] + Math.min(d, 1.5) * 8;
+          lit = lit > 255 ? 255 : lit < 196 ? 196 : lit;
+          data[o] = lit - 6; data[o + 1] = lit - 3; data[o + 2] = Math.min(255, lit + 4);
+          var a = d / COVER;
+          data[o + 3] = (a >= 1 ? 1 : a * a * (3 - 2 * a)) * 255;
         }
       }
-      ctx.restore();
+      lctx.putImageData(img, 0, 0);
+      ctx.clearRect(0, 0, S, S);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(layer, 0, 0, S, S);
 
-      // Falling and pushed flakes, unclipped
-      ctx.fillStyle = '#FFFFFF';
-      ctx.beginPath();
+      // Falling flakes: big, soft and faint up close, small and crisp as they reach the photo.
       for (var f = 0; f < flakes.length; f++) {
-        ctx.moveTo(flakes[f].x + flakes[f].r, flakes[f].y);
-        ctx.arc(flakes[f].x, flakes[f].y, flakes[f].r, 0, Math.PI * 2);
-      }
-      ctx.fill();
-      for (var l = 0; l < loose.length; l++) {
-        var p = loose[l];
-        ctx.globalAlpha = Math.max(0, p.life);
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
+        var p = flakes[f], z = p.z;
+        var spread = 1 + z * 0.7;                 // perspective: near flakes sit farther from center
+        var x = 60 + (p.tx - 60) * spread + Math.sin(p.sway) * 4 * z;
+        var y = 60 + (p.ty - 60) * spread + Math.cos(p.sway * 0.7) * 3 * z;
+        var r = p.size * (1 + z * 3.2);
+        ctx.globalAlpha = 0.35 + (1 - z) * 0.6;
+        ctx.drawImage(flake, x - r, y - r, r * 2, r * 2);
       }
       ctx.globalAlpha = 1;
     }
 
-    function frame() {
+    function frame(now) {
       raf = 0;
       if (snowing) {
-        if (count + flakes.length < N * N) for (var k = 0; k < 11; k++) spawn();
-        else if (!flakes.length) snowing = false;
+        var t = (now - started) / 1000;
+        if (t < 5 && !covered()) {
+          var n = t < 0.6 ? 3 : 8;                // a light start, then it really comes down
+          for (var k = 0; k < n; k++) spawn();
+        } else if (!flakes.length) snowing = false;
       }
-      flakes = flakes.filter(stepFlake);
-      if (snowing && count >= N * N && !flakes.length) snowing = false;
-      loose = loose.filter(function (p) {
-        p.vy += 0.22; p.vx *= 0.985;
-        p.x += p.vx; p.y += p.vy;
-        p.life -= 0.022;
-        return p.life > 0 && p.y < W + 10 && p.x > -10 && p.x < W + 10;
+      flakes = flakes.filter(function (p) {
+        p.z -= p.speed;
+        p.sway += 0.05;
+        if (p.z > 0) return true;
+        splat(p.tx, p.ty, 2.2 + Math.random() * 2.6, 0.45 + Math.random() * 0.45);
+        return false;
       });
-      egg.classList.toggle('snowy', count > 0);
-      draw();
-      if (snowing || flakes.length || loose.length) wake();
+      if (melting) {
+        var left = false;
+        for (var i = 0; i < depth.length; i++) {
+          var d = depth[i] * 0.9 - 0.02;
+          depth[i] = d > 0 ? d : 0;
+          if (d > 0) left = true;
+        }
+        if (!left) melting = false;
+      }
+      any = false;
+      for (var j = 0; j < depth.length; j += 7) if (depth[j] > 0.05) { any = true; break; }
+      egg.classList.toggle('snowy', any || snowing);
+      render();
+      if (snowing || melting || flakes.length) wake();
     }
 
     function wake() { if (!raf) raf = requestAnimationFrame(frame); }
 
+    // Plow snow out of a circle and heap it just ahead of the cursor, like brushing a windshield.
+    function push(px, py, vx, vy) {
+      var R = RADIUS, R2 = (R + 7) * (R + 7);
+      var x0 = Math.max(0, Math.floor(px - R - 7)), x1 = Math.min(S - 1, Math.ceil(px + R + 7));
+      var y0 = Math.max(0, Math.floor(py - R - 7)), y1 = Math.min(S - 1, Math.ceil(py + R + 7));
+      var sp = Math.sqrt(vx * vx + vy * vy), mx = sp > 0.5 ? vx / sp : 0, my = sp > 0.5 ? vy / sp : 0;
+      var removed = 0, x, y, dx, dy, dist, i;
+      for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+        i = y * S + x;
+        dx = x - px; dy = y - py;
+        dist = Math.sqrt(dx * dx + dy * dy) + grain[i] * 0.3;   // ragged edge, not a clean circle
+        if (dist >= R) continue;
+        var w = dist < R - 3 ? 1 : (R - dist) / 3;
+        var take = depth[i] * w * (0.86 + grain[i] * 0.012);   // leaves a thin dusting behind
+        depth[i] -= take;
+        removed += take;
+      }
+      if (removed < 0.01) return;
+      var total = 0, weights = [];
+      for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) {
+        dx = x - px; dy = y - py;
+        if (dx * dx + dy * dy > R2) continue;
+        dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < R) continue;
+        var ring = Math.exp(-Math.pow(dist - (R + 2.5), 2) / 4);
+        var ahead = sp > 0.5 ? Math.max(0.08, (dx * mx + dy * my) / dist) : 1;
+        var wgt = ring * ahead * ahead;
+        if (wgt > 0.001) { weights.push(y * S + x, wgt); total += wgt; }
+      }
+      for (var q = 0; q < weights.length; q += 2) {
+        i = weights[q];
+        depth[i] = Math.min(MAX, depth[i] + removed * weights[q + 1] / total);
+      }
+      wake();
+    }
+
     egg.addEventListener('click', function () {
-      if (count >= N * N && !snowing) { shakeOff(); return; }
+      if (!snowing && covered()) { melting = true; wake(); return; }
       track('portrait_snow');
+      melting = false;
       if (reduce) {
-        for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) settle(x, y);
+        for (var i = 0; i < depth.length; i++) depth[i] = Math.max(depth[i], 1 + Math.random() * 0.3);
         wake();
         return;
       }
       snowing = true;
+      started = performance.now();
       wake();
     });
 
     egg.addEventListener('pointermove', function (e) {
       var r = egg.getBoundingClientRect();
-      var px = (e.clientX - r.left) * (S / r.width) + P;
-      var py = (e.clientY - r.top) * (S / r.height) + P;
+      var px = (e.clientX - r.left) * (S / r.width);
+      var py = (e.clientY - r.top) * (S / r.height);
       var vx = last ? px - last.x : 0, vy = last ? py - last.y : 0;
       last = { x: px, y: py };
-      if (count) push(px, py, vx, vy);
+      if (any || snowing) push(px, py, vx, vy);
     });
     egg.addEventListener('pointerleave', function () { last = null; });
-    window.addEventListener('resize', function () { size(); draw(); });
+    window.addEventListener('resize', function () { size(); render(); });
   }
 
   // "+" in the footer reveals organizations, books and patents.

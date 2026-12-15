@@ -108,8 +108,8 @@ a:hover { color: var(--hover); }
 }
 .egg-f { position: absolute; inset: 0; border-radius: 20px; overflow: hidden; }
 .egg-f img { display: block; width: 100%; height: 100%; transition: filter .45s; }
-/* Snow: click to bury the portrait, hover or drag to push it away */
-.snow { position: absolute; inset: -48px; width: calc(100% + 96px); height: calc(100% + 96px); pointer-events: none; }
+/* Snow: click and it falls onto the photo, hover or drag to plow it aside */
+.snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .egg.snowy { cursor: grab; touch-action: none; }
 
 /* Photo strip */
