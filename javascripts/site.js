@@ -42,6 +42,7 @@
 
     var flakes = [];
     var snowing = false, melting = false, started = 0, raf = 0, last = null, any = false;
+    var prev = 0, owed = 0;      // frame timing, so it runs the same at 60 Hz and 120 Hz
 
     function size() {
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -81,7 +82,7 @@
       flakes.push({
         tx: bx, ty: by,
         z: 1,                                    // 1 = close to the viewer, 0 = on the photo
-        speed: 0.018 + Math.random() * 0.014,
+        speed: 0.037 + Math.random() * 0.029,
         sway: Math.random() * Math.PI * 2,
         size: 1.6 + Math.random() * 1.6
       });
@@ -123,16 +124,18 @@
 
     function frame(now) {
       raf = 0;
+      var dt = prev ? Math.min(now - prev, 50) / (1000 / 60) : 1;   // 1 = one 60 Hz frame
+      prev = now;
       if (snowing) {
         var t = (now - started) / 1000;
-        if (t < 5 && !covered()) {
-          var n = t < 0.6 ? 3 : 8;                // a light start, then it really comes down
-          for (var k = 0; k < n; k++) spawn();
+        if (t < 2.45 && !covered()) {
+          owed += (t < 0.29 ? 6.1 : 16.3) * dt;   // a light start, then it really comes down
+          for (; owed >= 1; owed--) spawn();
         } else if (!flakes.length) snowing = false;
       }
       flakes = flakes.filter(function (p) {
-        p.z -= p.speed;
-        p.sway += 0.05;
+        p.z -= p.speed * dt;
+        p.sway += 0.05 * dt;
         if (p.z > 0) return true;
         splat(p.tx, p.ty, 2.2 + Math.random() * 2.6, 0.45 + Math.random() * 0.45);
         return false;
@@ -140,7 +143,7 @@
       if (melting) {
         var left = false;
         for (var i = 0; i < depth.length; i++) {
-          var d = depth[i] * 0.9 - 0.02;
+          var d = depth[i] * Math.pow(0.9, dt) - 0.02 * dt;
           depth[i] = d > 0 ? d : 0;
           if (d > 0) left = true;
         }
@@ -150,7 +153,7 @@
       for (var j = 0; j < depth.length; j += 7) if (depth[j] > 0.05) { any = true; break; }
       egg.classList.toggle('snowy', any || snowing);
       render();
-      if (snowing || melting || flakes.length) wake();
+      if (snowing || melting || flakes.length) wake(); else prev = 0;
     }
 
     function wake() { if (!raf) raf = requestAnimationFrame(frame); }
@@ -202,6 +205,7 @@
       }
       snowing = true;
       started = performance.now();
+      owed = 0;
       wake();
     });
 
