@@ -53,7 +53,6 @@ a:hover { color: var(--hover); }
 @keyframes nudge { from { transform: translateY(14px); } to { transform: none; } }
 @keyframes up { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @keyframes away { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(16px); } }
-@keyframes sheen { 0%, 100% { background-position: 0 0; } 50% { background-position: 100% 0; } }
 
 .r4, .r5, .r6, .r7, .r8 { animation: rise .8s cubic-bezier(.2, .7, .2, 1) both; }
 /* Hero slides in without fading, so the headline paints on the first frame. */
@@ -90,10 +89,8 @@ a:hover { color: var(--hover); }
 .logo {
   display: block; width: 26px; height: 23px;
   background: linear-gradient(120deg, #B4532A 15%, #E0A04A 50%, #B4532A 85%);
-  background-size: 220% 100%;
   -webkit-mask: url(../images/logo.svg) center / contain no-repeat;
   mask: url(../images/logo.svg) center / contain no-repeat;
-  animation: sheen 9s ease-in-out infinite;
 }
 
 /* Hero */
@@ -164,8 +161,10 @@ a:hover { color: var(--hover); }
 .plus[aria-expanded="true"] { transform: rotate(45deg); }
 
 /* Organizations, books and patents */
-.clients { position: relative; border-top: 1px solid var(--line); animation: up .7s both; }
-.clients[hidden] { display: none; }
+/* A closed <details>, not [hidden], so text extractors still see the content. */
+.clients { position: relative; }
+.clients[open] { border-top: 1px solid var(--line); animation: up .7s both; }
+.clients > summary { display: none; }
 .clients.out { animation: away .45s cubic-bezier(.4, 0, .2, 1) both; }
 .clients-in { max-width: 1120px; margin: 0 auto; padding: 72px 40px 104px; }
 .clients .label + table + .label { margin-top: 72px; }
@@ -193,7 +192,7 @@ a:hover { color: var(--hover); }
 }
 
 @media (forced-colors: active) {
-  .logo { forced-color-adjust: none; background: CanvasText; animation: none; }
+  .logo { forced-color-adjust: none; background: CanvasText; }
 }
 
 @media (prefers-reduced-motion: reduce) {

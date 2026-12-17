@@ -230,22 +230,25 @@
   var scrollBehavior = reduce ? 'auto' : 'smooth';
 
   if (plus && clients) {
+    // Keep the button in sync if the browser opens the section itself (find in page).
+    clients.addEventListener('toggle', function () {
+      if (!closing) plus.setAttribute('aria-expanded', clients.open ? 'true' : 'false');
+    });
     plus.addEventListener('click', function () {
-      var open = plus.getAttribute('aria-expanded') === 'true';
-      if (open) {
+      if (clients.open) {
         if (closing) return;
         closing = true;
         plus.setAttribute('aria-expanded', 'false');
         clients.classList.add('out');
         if (foot) foot.scrollIntoView({ behavior: scrollBehavior, block: 'end' });
         setTimeout(function () {
-          clients.hidden = true;
+          clients.open = false;
           clients.classList.remove('out');
           closing = false;
         }, reduce ? 0 : 460);
         return;
       }
-      clients.hidden = false;
+      clients.open = true;
       plus.setAttribute('aria-expanded', 'true');
       track('clients_open');
       setTimeout(function () {
