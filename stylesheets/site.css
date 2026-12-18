@@ -177,7 +177,7 @@ a:hover { color: var(--hover); }
 .clients > summary { display: none; }
 .clients.out { animation: away .45s cubic-bezier(.4, 0, .2, 1) both; }
 .clients-in { max-width: 1160px; margin: 0 auto; padding: 72px 40px 104px; }
-.clients table + table { margin-top: 72px; }
+.clients table + table { margin-top: 128px; }
 .clients table { width: 100%; border-collapse: collapse; font-size: 17px; line-height: 1.5; text-align: left; }
 .clients th, .clients td { padding: 14px 0; border-top: 1px solid var(--line); vertical-align: top; font-weight: 400; }
 .clients th { width: 32%; padding-right: 24px; color: var(--ink); }
@@ -200,6 +200,7 @@ a:hover { color: var(--hover); }
   .clients td { border-top: 0; padding: 0 0 14px; }
   .clients thead th { padding: 0 0 14px; }
   .clients thead th + th { display: none; }
+  .clients table + table { margin-top: 88px; }
 }
 
 @media (forced-colors: active) {
